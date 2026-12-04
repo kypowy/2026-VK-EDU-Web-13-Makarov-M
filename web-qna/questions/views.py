@@ -9,6 +9,9 @@ import json
 from .forms import QuestionForm, AnswerForm
 from .models import *
 from functools import wraps
+from django.template.loader import render_to_string
+from .centrifugo import get_centrifugo_token, publish_to_centrifugo
+
 
 from django.db.models import Subquery, OuterRef, IntegerField
 
@@ -90,17 +93,32 @@ def post(request, question_id):
     if request.method == 'POST':
         form = AnswerForm(request.POST, user=request.user, question=question)
         if form.is_valid():
-            form.save()
+            answer = form.save()
+            
+            answer_html = render_to_string(
+                "questions/partials/answer.html",
+                {"answer": answer, "obj": answer, "question": question},
+                request=request,
+            )
+            publish_to_centrifugo(
+                f"question:{question.id}",
+                {"html": answer_html, "answer_id": answer.id},
+            )
             return redirect(question.get_absolute_url())
     else:
         form = AnswerForm(user=request.user, question=question)
+
+    centrifugo_token = get_centrifugo_token(request.user.id if request.user.is_authenticated else "")
 
     return render(request, "questions/postinfo.html", {
         "question": question,
         "answers": page_obj.object_list,
         "page_obj": page_obj,
         "form": form,
+        "centrifugo_token": centrifugo_token,
+        "centrifugo_channel": f"question:{question.id}",
     })
+
 @login_required
 def ask(request):
     

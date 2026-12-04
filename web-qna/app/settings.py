@@ -143,3 +143,7 @@ MAILERS = {
 
 LOGIN_URL = "login"         
 LOGIN_REDIRECT_URL = "index" 
+
+CENTRIFUGO_API_URL = os.getenv("CENTRIFUGO_API_URL", "http://centrifugo:8000/api")
+CENTRIFUGO_API_KEY = os.getenv("CENTRIFUGO_API_KEY", "super-secret-api-key-change-me")
+CENTRIFUGO_SECRET = os.getenv("CENTRIFUGO_SECRET", "super-secret-jwt-key-change-me")

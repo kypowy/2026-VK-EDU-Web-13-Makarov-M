@@ -7,13 +7,15 @@
     {% include 'questions/partials/full_question.html' with obj=question %}
 
     <!-- ОТВЕТЫ -->
+    <div id = "answers-list">
     {% for answer in answers %}
         {% include 'questions/partials/answer.html' with obj=answer %}
         {% empty %}
-        <div class="alert alert-secondary mt-3">
+        <div class="alert alert-secondary mt-3" id = "no-answers-msg">
             Пока нет ни одного ответа к этому вопросу. Будьте первым!
         </div>
     {% endfor %}
+    </div>
 
     {% include 'questions/partials/pagination.html' %}
 
@@ -26,4 +28,39 @@
     </form>
 {% endif %}
 </main>
+ <script src={% static 'questions/js/cent.js' %}></script>
+  <script>
+    document.addEventListener("DOMContentLoaded", function () {
+    const centrifuge = new Centrifuge("ws://localhost:8001/connection/websocket");
+
+
+    const channelName = "question:{{ question.id }}";
+    const sub = centrifuge.newSubscription(channelName);
+
+    sub.on("publication", function (ctx) {
+      const noAnswersMsg = document.getElementById("no-answers-msg");
+        if (noAnswersMsg) {
+          noAnswersMsg.remove();
+        }
+        const answersList = document.getElementById("answers-list");
+        if (answersList && ctx.data && ctx.data.html) {
+          const temp = document.createElement("div");
+          temp.innerHTML = ctx.data.html;
+
+          if ("{{ request.user.id }}" !== "{{ question.author.user.id }}") {
+            const checkbox = temp.querySelector(".js-mark-correct");
+            if (checkbox) {
+              checkbox.closest(".form-field").remove();
+            }
+          }
+
+          answersList.insertAdjacentHTML("beforeend", temp.innerHTML);
+        }
+    });
+
+    
+    sub.subscribe();
+    centrifuge.connect();
+  });
+  </script>
 {% endblock %}
