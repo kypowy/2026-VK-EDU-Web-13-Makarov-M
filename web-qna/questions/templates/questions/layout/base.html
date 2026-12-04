@@ -18,10 +18,20 @@
               </a>  
               <div class = "search" style="max-width: 400px;" >
                 <form class="d-flex gap-2">
-                    <input id="search" type = "search" placeholder="Try find already asked questions" class="rounded-pill">
-                    <button type="button" class="theme-primary btn-solid rounded-pill">
-                        Find
-                    </button>
+                    <div class="position-relative" style="min-width: 280px;">
+                        <input
+                            type="search"
+                            id="header-search-input"
+                            class="form-control"
+                            placeholder="Try find already asked questions..."
+                            autocomplete="off"
+                        >
+                        <div
+                            id="search-dropdown"
+                            class="list-group position-absolute w-100 shadow mt-1 d-none"
+                            style="z-index: 1050;"
+                        ></div>
+                    </div>
                 </form>
               </div>
               {%if user.is_authenticated%}
@@ -88,4 +98,48 @@
             <script src="{% static "questions/bootstrap/js/bootstrap.min.js" %}"></script>
             <script src="{% static 'questions/js/script.js' %}"></script>
     </body>
+    <script>
+    document.addEventListener("DOMContentLoaded", function () {
+        const input = document.getElementById("header-search-input");
+        const dropdown = document.getElementById("search-dropdown");
+        if (!input || !dropdown) return;
+
+        let debounceTimer = null;
+
+        input.addEventListener("input", function () {
+        const query = input.value.trim();
+        clearTimeout(debounceTimer);
+
+        if (query.length < 2) {
+            dropdown.classList.add("d-none");
+            dropdown.innerHTML = "";
+            return;
+        }
+
+        debounceTimer = setTimeout(async () => {
+            try {
+            const response = await fetch(`/search/suggest/?q=${encodeURIComponent(query)}`);
+            const data = await response.json();
+
+            if (!data.results || data.results.length === 0) {
+                dropdown.innerHTML = `<div class="list-group-item text-muted small">Ничего не найдено</div>`;
+            } else {
+                dropdown.innerHTML = data.results
+                .map(item => `<a href="${item.url}" class="list-group-item list-group-item-action">${item.title}</a>`)
+                .join("");
+            }
+            dropdown.classList.remove("d-none");
+            } catch (err) {
+            console.error("Ошибка поиска:", err);
+            }
+        }, 350);
+        });
+
+        document.addEventListener("click", function (e) {
+        if (!input.contains(e.target) && !dropdown.contains(e.target)) {
+            dropdown.classList.add("d-none");
+        }
+        });
+    });
+    </script>
 </html>

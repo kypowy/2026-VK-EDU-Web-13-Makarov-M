@@ -9,7 +9,11 @@ import json
 from .forms import QuestionForm, AnswerForm
 from .models import *
 from functools import wraps
-
+from django.template.loader import render_to_string
+from .centrifugo import get_centrifugo_token
+from .centrifugo import get_centrifugo_token
+from .tasks import send_answer_to_centrifugo_task, send_new_answer_email_task
+from django.contrib.postgres.search import SearchVector, SearchQuery, SearchRank
 from django.db.models import Subquery, OuterRef, IntegerField
 
 def _profile(request):
@@ -90,17 +94,43 @@ def post(request, question_id):
     if request.method == 'POST':
         form = AnswerForm(request.POST, user=request.user, question=question)
         if form.is_valid():
-            form.save()
+            answer = form.save()
+            
+            answer_html = render_to_string(
+                "questions/partials/answer.html",
+                {"answer": answer, "obj": answer, "question": question},
+                request=request,
+            )
+            send_answer_to_centrifugo_task.delay(
+                f"question:{question.id}",
+                {"html": answer_html, "answer_id": answer.id},
+            )
+
+            author_email = question.author.user.email
+            if author_email and question.author.user != request.user:
+                question_full_url = request.build_absolute_uri(question.get_absolute_url())
+                send_new_answer_email_task.delay(
+                    author_email,
+                    question.title,
+                    question_full_url,
+                    answer.description,
+                )
+
             return redirect(question.get_absolute_url())
     else:
         form = AnswerForm(user=request.user, question=question)
+
+    centrifugo_token = get_centrifugo_token(request.user.id if request.user.is_authenticated else "")
 
     return render(request, "questions/postinfo.html", {
         "question": question,
         "answers": page_obj.object_list,
         "page_obj": page_obj,
         "form": form,
+        "centrifugo_token": centrifugo_token,
+        "centrifugo_channel": f"question:{question.id}",
     })
+
 @login_required
 def ask(request):
     
@@ -212,3 +242,34 @@ def markCorrectAnswer(request, answer_id, question_id):
     answer.save()
     
     return JsonResponse({'status': 'ok', 'is_correct': answer.is_correct}, status=200)
+
+def search_suggestions(request):
+    q = request.GET.get("q", "").strip()
+    if len(q) < 2:
+        return JsonResponse({"results": []})
+
+    vector = SearchVector("title", "description", config="simple")
+
+    terms = [f"{word}:*" for word in q.split() if word.isalnum()]
+    if not terms:
+        return JsonResponse({"results": []})
+    query = SearchQuery(" & ".join(terms), config="simple", search_type="raw")
+
+    questions = (
+        Question.objects.annotate(
+            search=vector,
+            rank=SearchRank(vector, query),
+        )
+        .filter(search=query)
+        .order_by("-rank", "-rating", "-created_at")[:5]
+    )
+
+    results = [
+        {
+            "id": item.id,
+            "title": item.title,
+            "url": item.get_absolute_url(),
+        }
+        for item in questions
+    ]
+    return JsonResponse({"results": results})
