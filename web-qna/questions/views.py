@@ -10,8 +10,10 @@ from .forms import QuestionForm, AnswerForm
 from .models import *
 from functools import wraps
 from django.template.loader import render_to_string
-from .centrifugo import get_centrifugo_token, publish_to_centrifugo
-
+from .centrifugo import get_centrifugo_token
+from .centrifugo import get_centrifugo_token
+from .tasks import send_answer_to_centrifugo_task
+from django.contrib.postgres.search import SearchVector, SearchQuery, SearchRank
 
 from django.db.models import Subquery, OuterRef, IntegerField
 
@@ -100,7 +102,7 @@ def post(request, question_id):
                 {"answer": answer, "obj": answer, "question": question},
                 request=request,
             )
-            publish_to_centrifugo(
+            send_answer_to_centrifugo_task.delay(
                 f"question:{question.id}",
                 {"html": answer_html, "answer_id": answer.id},
             )
@@ -230,3 +232,36 @@ def markCorrectAnswer(request, answer_id, question_id):
     answer.save()
     
     return JsonResponse({'status': 'ok', 'is_correct': answer.is_correct}, status=200)
+
+def search_suggestions(request):
+    q = request.GET.get("q", "").strip()
+    if len(q) < 2:
+        return JsonResponse({"results": []})
+
+    # Используем тот же SearchVector, что и в GinIndex, чтобы Postgres задействовал индекс
+    vector = SearchVector("title", "description", config="simple")
+
+    # Формируем префиксный запрос (слово:*), чтобы находило по мере ввода частей слов
+    terms = [f"{word}:*" for word in q.split() if word.isalnum()]
+    if not terms:
+        return JsonResponse({"results": []})
+    query = SearchQuery(" & ".join(terms), config="simple", search_type="raw")
+
+    questions = (
+        Question.objects.annotate(
+            search=vector,
+            rank=SearchRank(vector, query),
+        )
+        .filter(search=query)
+        .order_by("-rank", "-rating", "-created_at")[:5]
+    )
+
+    results = [
+        {
+            "id": item.id,
+            "title": item.title,
+            "url": item.get_absolute_url(),
+        }
+        for item in questions
+    ]
+    return JsonResponse({"results": results})

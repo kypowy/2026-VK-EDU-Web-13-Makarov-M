@@ -2,6 +2,11 @@ from django.db import models
 from django.db.models import Count
 from django.urls import reverse
 from django.db.models import Count, Subquery, OuterRef, IntegerField
+from datetime import timedelta
+from django.utils import timezone
+from django.db.models import Count, Subquery, OuterRef, IntegerField, Q, Sum
+from django.contrib.postgres.indexes import GinIndex
+from django.contrib.postgres.search import SearchVector
 
 class QuestionManager(models.Manager):
     def _for_cards(self):
@@ -37,12 +42,19 @@ class QuestionManager(models.Manager):
 
 class TagManager(models.Manager):
     def popular(self):
+        three_months_ago = timezone.now() - timedelta(days=90)
         return (
             self
-            .annotate(num_questions=Count("questiontag"))
+            .annotate(
+                num_questions=Count(
+                    "questiontag",
+                    filter=Q(questiontag__question__created_at__gte=three_months_ago),
+                )
+            )
             .filter(num_questions__gt=0)
-            .order_by("-num_questions", "name")
+            .order_by("-num_questions", "name")[:10]
         )
+
 
 
 class AnswerManager(models.Manager):
@@ -86,6 +98,11 @@ class Question(models.Model):
             models.Index(fields=["-created_at"], name="question_latest_idx"),
             models.Index(fields=["author"], name="question_author_idx"),
         ]
+        GinIndex(
+                SearchVector("title", "description", config="russian"),
+                name="question_fts_gin_idx",
+            ),
+
 
     def __str__(self):
         return self.title

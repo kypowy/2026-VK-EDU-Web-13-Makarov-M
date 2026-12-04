@@ -28,22 +28,41 @@
     </form>
 {% endif %}
 </main>
- <script src={% static 'questions/js/cent.js' %}></script>
+ <script src="{% static 'questions/js/cent.js' %}"></script>
   <script>
     document.addEventListener("DOMContentLoaded", function () {
-    const centrifuge = new Centrifuge("ws://localhost:8001/connection/websocket");
+      const currentPage = {{ page_obj.number|default:1 }};
+      const centrifuge = new Centrifuge("ws://localhost:8001/connection/websocket", {
+        token: "{{ centrifugo_token }}"
+      });
 
+      const sub = centrifuge.newSubscription("{{ centrifugo_channel }}");
 
-    const channelName = "question:{{ question.id }}";
-    const sub = centrifuge.newSubscription(channelName);
+      sub.on("publication", function (ctx) {
+        if (!ctx.data || !ctx.data.html) return;
 
-    sub.on("publication", function (ctx) {
-      const noAnswersMsg = document.getElementById("no-answers-msg");
+        if (currentPage !== 1) {
+          if (!document.getElementById("new-answer-alert")) {
+            const alertHtml = `
+              <div id="new-answer-alert" class="alert alert-info alert-dismissible fade show mt-3" role="alert">
+                Появился новый ответ на этот вопрос! <a href="?page=1" class="alert-link">Перейти на первую страницу</a>.
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+              </div>`;
+            const answersList = document.getElementById("answers-list");
+            if (answersList) {
+              answersList.insertAdjacentHTML("beforebegin", alertHtml);
+            }
+          }
+          return;
+        }
+
+        const noAnswersMsg = document.getElementById("no-answers-msg");
         if (noAnswersMsg) {
           noAnswersMsg.remove();
         }
+
         const answersList = document.getElementById("answers-list");
-        if (answersList && ctx.data && ctx.data.html) {
+        if (answersList) {
           const temp = document.createElement("div");
           temp.innerHTML = ctx.data.html;
 
@@ -56,11 +75,10 @@
 
           answersList.insertAdjacentHTML("beforeend", temp.innerHTML);
         }
-    });
+      });
 
-    
-    sub.subscribe();
-    centrifuge.connect();
-  });
+      sub.subscribe();
+      centrifuge.connect();
+    });
   </script>
 {% endblock %}
