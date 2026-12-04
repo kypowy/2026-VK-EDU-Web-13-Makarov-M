@@ -18,3 +18,5 @@ def sidebar_data(request):
     return {
         "popular_tags": tags,
     }
+
+popular_tags = sidebar_data

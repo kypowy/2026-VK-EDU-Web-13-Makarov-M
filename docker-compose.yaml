@@ -81,6 +81,13 @@ services:
       - ./centrifugo_config.json:/centrifugo/config.json
     command: centrifugo --config=/centrifugo/config.json
 
+  maildev:
+    image: maildev/maildev
+    restart: unless-stopped
+    ports:
+      - "1080:1080"
+      - "1025:1025"
+
 volumes:
   postgres_data:
   media_volume:

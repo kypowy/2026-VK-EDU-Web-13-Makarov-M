@@ -12,9 +12,8 @@ from functools import wraps
 from django.template.loader import render_to_string
 from .centrifugo import get_centrifugo_token
 from .centrifugo import get_centrifugo_token
-from .tasks import send_answer_to_centrifugo_task
+from .tasks import send_answer_to_centrifugo_task, send_new_answer_email_task
 from django.contrib.postgres.search import SearchVector, SearchQuery, SearchRank
-
 from django.db.models import Subquery, OuterRef, IntegerField
 
 def _profile(request):
@@ -106,6 +105,17 @@ def post(request, question_id):
                 f"question:{question.id}",
                 {"html": answer_html, "answer_id": answer.id},
             )
+
+            author_email = question.author.user.email
+            if author_email and question.author.user != request.user:
+                question_full_url = request.build_absolute_uri(question.get_absolute_url())
+                send_new_answer_email_task.delay(
+                    author_email,
+                    question.title,
+                    question_full_url,
+                    answer.description,
+                )
+
             return redirect(question.get_absolute_url())
     else:
         form = AnswerForm(user=request.user, question=question)
@@ -238,10 +248,8 @@ def search_suggestions(request):
     if len(q) < 2:
         return JsonResponse({"results": []})
 
-    # Используем тот же SearchVector, что и в GinIndex, чтобы Postgres задействовал индекс
     vector = SearchVector("title", "description", config="simple")
 
-    # Формируем префиксный запрос (слово:*), чтобы находило по мере ввода частей слов
     terms = [f"{word}:*" for word in q.split() if word.isalnum()]
     if not terms:
         return JsonResponse({"results": []})
