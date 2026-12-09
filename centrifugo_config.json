@@ -2,6 +2,8 @@
     "token_hmac_secret_key": "super-secret-jwt-key-change-me",
     "api_key": "super-secret-api-key-change-me",
     "allowed_origins": [
+        "http://localhost",
+        "http://127.0.0.1",
         "http://localhost:8000",
         "http://127.0.0.1:8000"
     ],
