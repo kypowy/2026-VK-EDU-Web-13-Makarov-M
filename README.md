@@ -22,8 +22,8 @@
 ## Запрос динамики через gunicorn
 <img width="996" height="868" alt="image" src="https://github.com/user-attachments/assets/9b114a3c-7d03-4b85-89f0-edae4dfe98ae" />
 
-## Получение статики через nginx без кэширования
+## Получение динамики через nginx без кэширования
 <img width="994" height="872" alt="image" src="https://github.com/user-attachments/assets/f382e54a-3ff5-495c-8233-1b748be1b33b" />
 
-## Получение статики через nginx с кэшированием
+## Получение динамики через nginx с кэшированием
 <img width="1011" height="857" alt="image" src="https://github.com/user-attachments/assets/5b5e190a-fede-4e32-97c5-19e26224f570" />
