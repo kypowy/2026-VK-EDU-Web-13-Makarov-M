@@ -13,3 +13,11 @@ if settings.DEBUG:
         from debug_toolbar.toolbar import debug_toolbar_urls
         urlpatterns += debug_toolbar_urls()
         urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
+
+# from django.urls import re_path
+# from django.views.static import serve
+# from django.conf import settings
+
+# urlpatterns += [
+#     re_path(r'^static/(?P<path>.*)$', serve, {'document_root': settings.STATIC_ROOT}),
+# ]
